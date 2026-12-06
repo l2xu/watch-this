@@ -23,7 +23,7 @@ export default defineConfig({
 		description: "Recommend YouTube videos directly to your friends' feeds.",
 		version,
 		key: "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAqEroWuufzW7V6vVwF8s5mOlEaqD2WkC+nqhiU5VGiLWdGf6GvG71oAhZ61xOpiR2pnftdHP97Ezj9gq1H6O6/2r+FMD9NJqHDuuAsI93nlupQEK6mHxOt/V47VNrA55CN3cifc2+eXev8k8aB+2Hem7OyhxNLPptcnkwdEo/8ha/G4jTzmSUGu489rHNhUp+QtJ3F9BPNg4DXNddIGF5iJY7yI1M/jzDKNtc+F4+Ot/m1CxuJdFLLyzrxxIRaGfbWdVYjSnK+0YJdYI5me0dCMctTwXY2raT8WKHNVs/bCqS21BHznHlmfwmXm9Vyf4ejhE+sqqVAPv3/eq34O8MEQIDAQAB",
-		permissions: ["storage", "identity"],
+		permissions: ["storage", "identity", "contextMenus", "scripting"],
 		host_permissions: ["*://*.youtube.com/*", `${pbUrl}/*`],
 		web_accessible_resources: [
 			{

@@ -4,10 +4,13 @@ import {
 	secondsToMmSs,
 	mmSsToSeconds,
 	extractVideoId,
+	fetchVideoMetadata,
+	isYouTubeVideoPage,
 } from "./utils";
 import { browser } from "wxt/browser";
 import { createStyleElement, getSharedStyles } from "./shared-styles";
 import { validateMessage } from "../../lib/validation";
+import { getThumbnailUrl } from "../../lib/youtube";
 
 // Video page specific styles
 const videoPageStyles = `
@@ -57,7 +60,7 @@ const videoPageStyles = `
 	}
 
 	#watchthis-modal {
-		background: var(--yt-spec-base-background, #fff);
+		background: var(--watchthis-raised-background);
 		border-radius: 12px;
 		padding: 24px;
 		min-width: 320px;
@@ -72,7 +75,7 @@ const videoPageStyles = `
 		margin: 0 0 16px 0;
 		font-size: 18px;
 		font-weight: 500;
-		color: var(--yt-spec-text-primary, #0f0f0f);
+		color: var(--watchthis-text-primary);
 		display: flex;
 		align-items: center;
 		gap: 8px;
@@ -86,18 +89,13 @@ const videoPageStyles = `
 		border: none;
 		font-size: 24px;
 		cursor: pointer;
-		color: var(--yt-spec-text-secondary, #606060);
+		color: var(--watchthis-text-secondary);
 	}
 
 	.watchthis-timestamp-divider {
 		height: 1px;
-		background: #f2f2f2;
+		background: var(--watchthis-outline);
 		margin: 16px 0;
-	}
-
-	html:not([dark]) .watchthis-timestamp-divider {
-		background: #282828;
-
 	}
 
 	.watchthis-timestamp-row {
@@ -131,7 +129,7 @@ const videoPageStyles = `
 	.watchthis-timestamp-label {
 		flex: 1;
 		font-size: 14px;
-		color: var(--yt-spec-text-primary, #0f0f0f);
+		color: var(--watchthis-text-primary);
 		user-select: none;
 		cursor: pointer;
 		pointer-events: none;
@@ -141,9 +139,9 @@ const videoPageStyles = `
 		width: 72px;
 		padding: 5px 10px;
 		border-radius: 6px;
-		border: 1px solid var(--yt-spec-10-percent-layer, #ccc);
-		background: var(--yt-spec-base-background, #fff);
-		color: var(--yt-spec-text-primary, #0f0f0f);
+		border: 1px solid var(--watchthis-input-border);
+		background: var(--watchthis-base-background);
+		color: var(--watchthis-text-primary);
 		font-size: 14px;
 		font-family: "Roboto", "Arial", sans-serif;
 	}
@@ -157,13 +155,47 @@ const videoPageStyles = `
 		margin-top: 20px;
 	}
 
+	/* Preview of the shared video (when it is not the one playing) */
+	.watchthis-share-preview {
+		display: flex;
+		align-items: center;
+		gap: 12px;
+		margin-bottom: 16px;
+	}
+
+	.watchthis-share-preview img {
+		width: 112px;
+		aspect-ratio: 16 / 9;
+		object-fit: cover;
+		border-radius: 8px;
+		flex-shrink: 0;
+		background: var(--watchthis-additive-background);
+	}
+
+	.watchthis-share-preview-title {
+		font-size: 14px;
+		font-weight: 500;
+		line-height: 20px;
+		color: var(--watchthis-text-primary);
+		display: -webkit-box;
+		-webkit-line-clamp: 2;
+		-webkit-box-orient: vertical;
+		overflow: hidden;
+	}
+
+	.watchthis-share-preview-channel {
+		font-size: 12px;
+		margin-top: 2px;
+		color: var(--watchthis-text-secondary);
+	}
+
 	/* Reaction banner */
 	#watchthis-reaction-banner {
 		display: flex;
 		justify-content: space-between;
 		width: 100%;
 		box-sizing: border-box;
-		background: var(--t7f4f2c6d54836ce0, #fff);
+		background: var(--watchthis-additive-background);
 		border-radius: 12px;
 		padding: 16px 20px;
 		margin: 12px 0;
@@ -172,17 +204,17 @@ const videoPageStyles = `
 
 	#watchthis-reaction-banner .watchthis-reaction-intro {
 		font-size: 14px;
-		color: var(--yt-spec-text-secondary, #606060);
+		color: var(--watchthis-text-secondary);
 	}
 
 	#watchthis-reaction-banner .watchthis-reaction-senders {
 		font-weight: 500;
-		color: var(--yt-spec-text-primary, #0f0f0f);
+		color: var(--watchthis-text-primary);
 	}
 
 	.watchthis-reaction-status {
 		font-size: 12px;
-		color: var(--yt-spec-text-secondary, #606060);
+		color: var(--watchthis-text-secondary);
 		margin-top: 6px;
 		min-height: 16px;
 	}
@@ -224,11 +256,56 @@ function createRecommendButton(): HTMLElement {
 	return wrapper;
 }
 
-// Create and show the recommend modal
-async function showRecommendModal() {
+// Thumbnail, title and channel of the video being shared
+function createSharePreview(
+	videoId: string,
+	metadata: Promise<{ title: string; author_name: string } | null>,
+): HTMLElement {
+	const preview = document.createElement("div");
+	preview.className = "watchthis-share-preview";
+
+	const thumbnail = document.createElement("img");
+	thumbnail.src = getThumbnailUrl(videoId);
+	thumbnail.alt = "";
+
+	const text = document.createElement("div");
+	const title = document.createElement("div");
+	title.className = "watchthis-share-preview-title";
+	const channel = document.createElement("div");
+	channel.className = "watchthis-share-preview-channel";
+	text.appendChild(title);
+	text.appendChild(channel);
+
+	metadata.then((meta) => {
+		title.textContent = meta?.title ?? "YouTube video";
+		channel.textContent = meta?.author_name ?? "";
+	});
+
+	preview.appendChild(thumbnail);
+	preview.appendChild(text);
+	return preview;
+}
+
+// Create and show the recommend modal for a video (defaults to the one open)
+export async function showRecommendModal(
+	videoUrl: string = window.location.href,
+) {
 	// Remove existing modal if any
 	const existingOverlay = document.getElementById("watchthis-modal-overlay");
 	if (existingOverlay) existingOverlay.remove();
+
+	// The modal can also be opened from the right-click menu on any YouTube page
+	if (!document.getElementById("watchthis-button-styles")) {
+		document.head.appendChild(createRecommendButtonStyles());
+	}
+
+	// A timestamp only makes sense for the video playing on this watch page;
+	// any other video (feed, sidebar, Shorts) gets a preview instead
+	const videoId = extractVideoId(videoUrl);
+	const isPlayingVideo =
+		isYouTubeVideoPage() && videoId === extractVideoId(window.location.href);
+	const metadata =
+		videoId && !isPlayingVideo ? fetchVideoMetadata(videoUrl) : null;
 
 	// Create overlay
 	const overlay = document.createElement("div");
@@ -339,6 +416,10 @@ async function showRecommendModal() {
 	modal.innerHTML = ""; // Clear existing content
 	modal.appendChild(h3);
 
+	if (videoId && metadata) {
+		modal.appendChild(createSharePreview(videoId, metadata));
+	}
+
 	// Create friend list
 	const friendList = document.createElement("ul");
 	friendList.className = "watchthis-friend-list";
@@ -364,14 +445,17 @@ async function showRecommendModal() {
 
 	modal.appendChild(friendList);
 
-	// Timestamp section
-	const videoEl = document.querySelector<HTMLVideoElement>("video");
-	const currentSeconds = Math.floor(videoEl?.currentTime ?? 0);
-
+	// Timestamp section (only for the video playing on this page)
 	let timestampCheckbox: HTMLInputElement | null = null;
 	let timestampInput: HTMLInputElement | null = null;
 
-	{
+	if (isPlayingVideo) {
+		// Prefer the main player: hover previews on the page are <video>s too
+		const videoEl =
+			document.querySelector<HTMLVideoElement>("#movie_player video") ??
+			document.querySelector<HTMLVideoElement>("video");
+		const currentSeconds = Math.floor(videoEl?.currentTime ?? 0);
+
 		const timestampRow = document.createElement("div");
 		timestampRow.className = "watchthis-timestamp-row";
 
@@ -535,7 +619,7 @@ async function showRecommendModal() {
 		const result = await sendMessage({
 			type: "sendRecommendation",
 			receiverIds: Array.from(selectedFriends),
-			url: window.location.href,
+			url: videoUrl,
 			timestampSeconds,
 			message,
 		});

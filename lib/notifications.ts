@@ -1,5 +1,6 @@
 import pb from "./pocketbase";
 import { fetchVideoMetadata, extractVideoId, getThumbnailUrl } from "./youtube";
+import { decryptLinkRecommendation } from "./recommendations";
 import type { Notification, NotificationWithMeta } from "../types";
 
 export async function getNotifications(): Promise<NotificationWithMeta[]> {
@@ -16,12 +17,20 @@ export async function getNotifications(): Promise<NotificationWithMeta[]> {
 
 	const enriched: NotificationWithMeta[] = await Promise.all(
 		records.items.map(async (n) => {
-			const url = n.expand?.recommendation?.url;
-			if (!url) return n;
+			const encrypted = n.expand?.recommendation;
+			const recommendation = encrypted
+				? await decryptLinkRecommendation(encrypted, currentUser.id)
+				: null;
+			if (!recommendation) {
+				// Leave out the encrypted payload and any unchecked url
+				return { ...n, expand: { ...n.expand, recommendation: undefined } };
+			}
+			const url = recommendation.url;
 			const meta = await fetchVideoMetadata(url);
 			const videoId = extractVideoId(url);
 			return {
 				...n,
+				expand: { ...n.expand, recommendation },
 				meta,
 				thumbnailUrl: videoId ? getThumbnailUrl(videoId) : undefined,
 			};

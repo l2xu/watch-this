@@ -56,6 +56,50 @@ export function sanitizeYouTubeUrl(
 	}
 }
 
+const YOUTUBE_HOSTS = new Set(["youtube.com", "www.youtube.com", "m.youtube.com"]);
+const VIDEO_ID_PATTERN = /^[a-zA-Z0-9_-]{1,64}$/;
+
+/**
+ * Rebuild a YouTube video or Shorts URL in canonical form, keeping only the
+ * video ID and a `t` timestamp. Returns null for anything else.
+ *
+ * Recommendations are end-to-end encrypted, so the server can no longer check
+ * their URLs: every URL that comes out of a decrypted payload must pass here
+ * before it is used as a link.
+ */
+export function normalizeYouTubeUrl(url: string): string | null {
+	try {
+		const parsed = new URL(url);
+		if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
+			return null;
+		}
+		if (!YOUTUBE_HOSTS.has(parsed.hostname)) {
+			return null;
+		}
+
+		const shorts = parsed.pathname.match(/^\/shorts\/([^/]+)\/?$/);
+		if (shorts) {
+			return VIDEO_ID_PATTERN.test(shorts[1])
+				? `https://www.youtube.com/shorts/${shorts[1]}`
+				: null;
+		}
+
+		const videoId = parsed.searchParams.get("v");
+		if (parsed.pathname !== "/watch" || !videoId) return null;
+		if (!VIDEO_ID_PATTERN.test(videoId)) return null;
+
+		const timestamp = parseInt(
+			(parsed.searchParams.get("t") || "").replace(/s$/i, ""),
+			10,
+		);
+		return timestamp > 0
+			? `https://www.youtube.com/watch?v=${videoId}&t=${timestamp}`
+			: `https://www.youtube.com/watch?v=${videoId}`;
+	} catch {
+		return null;
+	}
+}
+
 /**
  * Validate a message for a video recommendation.
  * Maximum 280 characters allowed.

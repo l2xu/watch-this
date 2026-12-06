@@ -3,13 +3,46 @@
  * These styles are injected into YouTube pages
  */
 
+/**
+ * Theme tokens used by every WatchThis style.
+ *
+ * YouTube replaced its --yt-spec-* palette with --yt-sys-color-baseline--*
+ * (html[color-version="v2_0"]). Each token reads the current variable first,
+ * then the legacy one, and finally a hardcoded value for the active theme,
+ * so a future rename falls back to the right theme instead of dark-on-dark.
+ */
+export const themeVariables = `
+	html {
+		--watchthis-text-primary: var(--yt-sys-color-baseline--text-primary, var(--yt-spec-text-primary, #0f0f0f));
+		--watchthis-text-secondary: var(--yt-sys-color-baseline--text-secondary, var(--yt-spec-text-secondary, #606060));
+		--watchthis-base-background: var(--yt-sys-color-baseline--base-background, var(--yt-spec-base-background, #fff));
+		--watchthis-raised-background: var(--yt-sys-color-baseline--raised-background, var(--yt-spec-raised-background, #fff));
+		--watchthis-additive-background: var(--yt-sys-color-baseline--additive-background, var(--yt-spec-additive-background, rgba(0, 0, 0, 0.05)));
+		--watchthis-outline: var(--yt-sys-color-baseline--outline, var(--yt-spec-10-percent-layer, rgba(0, 0, 0, 0.1)));
+		--watchthis-input-border: #ccc;
+	}
+
+	html[dark] {
+		--watchthis-text-primary: var(--yt-sys-color-baseline--text-primary, var(--yt-spec-text-primary, #f1f1f1));
+		--watchthis-text-secondary: var(--yt-sys-color-baseline--text-secondary, var(--yt-spec-text-secondary, #aaa));
+		--watchthis-base-background: var(--yt-sys-color-baseline--base-background, var(--yt-spec-base-background, #0f0f0f));
+		--watchthis-raised-background: var(--yt-sys-color-baseline--raised-background, var(--yt-spec-raised-background, #212121));
+		--watchthis-additive-background: var(--yt-sys-color-baseline--additive-background, var(--yt-spec-additive-background, rgba(255, 255, 255, 0.1)));
+		--watchthis-outline: var(--yt-sys-color-baseline--outline, var(--yt-spec-10-percent-layer, rgba(255, 255, 255, 0.2)));
+		--watchthis-input-border: rgba(255, 255, 255, 0.2);
+	}
+`;
+
 // Common color variables and theme support
 const THEME_COLORS = {
 	primary: "#cc0000",
 	primaryHover: "#aa0000",
-	textPrimary: "var(--yt-spec-text-primary, #0f0f0f)",
-	textSecondary: "var(--yt-spec-text-secondary, #606060)",
-	baseBackground: "var(--yt-spec-base-background, #fff)",
+	textPrimary: "var(--watchthis-text-primary)",
+	textSecondary: "var(--watchthis-text-secondary)",
+	baseBackground: "var(--watchthis-base-background)",
+	raisedBackground: "var(--watchthis-raised-background)",
+	outline: "var(--watchthis-outline)",
+	inputBorder: "var(--watchthis-input-border)",
 };
 
 // Shared message styles (success, error, info)
@@ -42,13 +75,8 @@ export const messageStyles = `
 	}
 
 	.watchthis-message-info {
-		background: rgba(255, 255, 255, 0.1);
-		color: var(--yt-spec-text-primary, #fff);
-	}
-
-	html:not([dark]) .watchthis-message-info {
-		background: rgba(0, 0, 0, 0.05);
-		color: #0f0f0f;
+		background: var(--watchthis-additive-background);
+		color: ${THEME_COLORS.textPrimary};
 	}
 `;
 
@@ -135,7 +163,7 @@ export const modalBaseStyles = `
 	}
 
 	.watchthis-modal {
-		background: ${THEME_COLORS.baseBackground};
+		background: ${THEME_COLORS.raisedBackground};
 		border-radius: 12px;
 		padding: 24px;
 		min-width: 320px;
@@ -213,11 +241,7 @@ export const messageInputStyles = `
 	.watchthis-message-section {
 		margin: 16px 0;
 		padding: 12px 0;
-		border-top: 1px solid var(--yt-spec-10-percent-layer, rgba(255, 255, 255, 0.1));
-	}
-
-	html:not([dark]) .watchthis-message-section {
-		border-top-color: rgba(0, 0, 0, 0.1);
+		border-top: 1px solid ${THEME_COLORS.outline};
 	}
 
 	.watchthis-message-label {
@@ -231,7 +255,7 @@ export const messageInputStyles = `
 	.watchthis-message-input {
 		width: 100%;
 		padding: 8px;
-		border: 1px solid var(--yt-spec-10-percent-layer, rgba(255, 255, 255, 0.2));
+		border: 1px solid ${THEME_COLORS.inputBorder};
 		border-radius: 4px;
 		font-size: 13px;
 		font-family: "Roboto", "Arial", sans-serif;
@@ -240,10 +264,6 @@ export const messageInputStyles = `
 		background: ${THEME_COLORS.baseBackground};
 		color: ${THEME_COLORS.textPrimary};
 		box-sizing: border-box;
-	}
-
-	html:not([dark]) .watchthis-message-input {
-		border-color: #ccc;
 	}
 
 	.watchthis-message-input:focus {
@@ -264,6 +284,7 @@ export const messageInputStyles = `
  */
 export function getSharedStyles(): string {
 	return `
+		${themeVariables}
 		${messageStyles}
 		${buttonStyles}
 		${loadingStyles}

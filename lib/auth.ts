@@ -5,6 +5,7 @@ import {
 	removeFromStorage,
 	browserAPI,
 } from "./browser";
+import { forgetDeviceKey } from "./e2ee";
 import type { User, AuthState } from "../types";
 
 const AUTH_STORAGE_KEY = "auth_state";
@@ -695,8 +696,9 @@ export async function deleteAccount(
 		// Delete the user account
 		await pb.collection("users").delete(userId);
 
-		// Clear local auth state
+		// Clear local auth state and this device's encryption key
 		await clearAuthState();
+		await forgetDeviceKey(userId);
 
 		return { success: true };
 	} catch (error: any) {

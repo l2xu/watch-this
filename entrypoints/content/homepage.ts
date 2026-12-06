@@ -6,14 +6,14 @@ import {
 	secondsToMmSs,
 	extractTimestampFromUrl,
 } from "./utils";
-import { createStyleElement } from "./shared-styles";
+import { createStyleElement, themeVariables } from "./shared-styles";
 
 // Homepage-specific CSS styles
 const homepageStyles = `
 	#watchthis-section {
 		padding: 16px 0;
 		margin-bottom: 16px;
-		border-bottom: 1px solid var(--yt-spec-10-percent-layer, #e5e5e5);
+		border-bottom: 1px solid var(--watchthis-outline);
 	}
 
 	#watchthis-header {
@@ -27,13 +27,13 @@ const homepageStyles = `
 	}
 
 	#watchthis-header:hover h2 {
-		color: var(--yt-spec-text-secondary, #606060);
+		color: var(--watchthis-text-secondary);
 	}
 
 	#watchthis-header h2 {
 		font-size: 20px;
 		font-weight: 500;
-		color: var(--yt-spec-text-primary, #0f0f0f);
+		color: var(--watchthis-text-primary);
 		margin: 0;
 		transition: color 0.2s ease;
 	}
@@ -46,7 +46,7 @@ const homepageStyles = `
 	}
 
 	#watchthis-header .chevron svg {
-		fill: var(--yt-spec-text-primary, #0f0f0f);
+		fill: var(--watchthis-text-primary);
 	}
 
 	#watchthis-section.collapsed #watchthis-header .chevron {
@@ -168,7 +168,7 @@ const homepageStyles = `
 		font-size: 16px;
 		font-weight: 500;
 		line-height: 22px;
-		color: var(--yt-spec-text-primary, #0f0f0f);
+		color: var(--watchthis-text-primary);
 		display: -webkit-box;
 		-webkit-line-clamp: 2;
 		-webkit-box-orient: vertical;
@@ -179,7 +179,7 @@ const homepageStyles = `
 	.watchthis-channel {
 		font-family: "Roboto", "Arial", sans-serif;
 		font-size: 14px;
-		color: var(--yt-spec-text-secondary, #606060);
+		color: var(--watchthis-text-secondary);
 		display: flex;
 		align-items: center;
 		gap: 4px;
@@ -189,7 +189,7 @@ const homepageStyles = `
 		grid-column: 1 / -1;
 		text-align: center;
 		padding: 32px 16px;
-		color: var(--yt-spec-text-secondary, #606060);
+		color: var(--watchthis-text-secondary);
 		font-family: "Roboto", "Arial", sans-serif;
 		font-size: 14px;
 	}
@@ -197,7 +197,10 @@ const homepageStyles = `
 
 // Create styles for this page
 function createStyles(): HTMLStyleElement {
-	return createStyleElement("watchthis-styles", homepageStyles);
+	return createStyleElement(
+		"watchthis-styles",
+		`${themeVariables}\n${homepageStyles}`,
+	);
 }
 
 // Create a video card element

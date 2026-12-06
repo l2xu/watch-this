@@ -1,7 +1,69 @@
 import pb from "./pocketbase";
-import { sanitizeYouTubeUrl, validateMessage } from "./validation";
+import {
+	normalizeYouTubeUrl,
+	sanitizeYouTubeUrl,
+	validateMessage,
+} from "./validation";
 import { extractVideoId } from "./youtube";
-import type { User, LinkRecommendation, ReactionType } from "../types";
+import {
+	decryptRecommendation,
+	encryptRecommendation,
+	ensureDeviceKeyRegistered,
+	getDeviceKeysForUsers,
+	getOwnDeviceKey,
+	type RecommendationContent,
+} from "./e2ee";
+import type { LinkRecommendation, ReactionType } from "../types";
+
+function registerDeviceKeyInBackground(userId: string) {
+	ensureDeviceKeyRegistered(userId).catch((error) =>
+		console.warn("WatchThis: could not register encryption key", error),
+	);
+}
+
+/**
+ * Decrypt a recommendation's url and message for the current user.
+ * Returns null when this device cannot read it or its content is invalid.
+ */
+export async function decryptLinkRecommendation<T extends LinkRecommendation>(
+	rec: T,
+	userId: string,
+): Promise<T | null> {
+	const { payload, ...record } = rec;
+
+	let content: RecommendationContent | null;
+	if (payload) {
+		content = await decryptRecommendation(payload, userId, {
+			sender: rec.sender,
+			receiver: rec.receiver,
+		});
+	} else {
+		// Plain-text record from before end-to-end encryption
+		content = rec.url ? { url: rec.url, message: rec.message } : null;
+	}
+	if (!content) return null;
+
+	// The server cannot check encrypted content, so check it here
+	const url = normalizeYouTubeUrl(content.url);
+	if (!url) return null;
+	const message =
+		content.message && validateMessage(content.message).valid
+			? content.message
+			: undefined;
+
+	return { ...record, url, message } as T;
+}
+
+async function decryptAll(
+	records: LinkRecommendation[],
+	userId: string,
+): Promise<LinkRecommendation[]> {
+	registerDeviceKeyInBackground(userId);
+	const decrypted = await Promise.all(
+		records.map((rec) => decryptLinkRecommendation(rec, userId)),
+	);
+	return decrypted.filter((rec): rec is LinkRecommendation => rec !== null);
+}
 
 /**
  * Check if a URL is a valid YouTube video or shorts URL
@@ -51,7 +113,9 @@ export async function sendRecommendations(
 		}
 
 		// Sanitize and validate the YouTube URL; optionally append timestamp
-		const sanitizedUrl = sanitizeYouTubeUrl(url, timestampSeconds);
+		const sanitizedUrl = normalizeYouTubeUrl(
+			sanitizeYouTubeUrl(url, timestampSeconds) || "",
+		);
 		if (!sanitizedUrl) {
 			return {
 				success: false,
@@ -59,16 +123,52 @@ export async function sendRecommendations(
 			};
 		}
 
-		// Create a recommendation for each selected friend using the sanitized URL
-		const promises = receiverIds.map((receiverId) =>
-			pb.collection("link_recommendations").create({
+		// Encrypt for every device of each receiver, and for the sender's own
+		// devices so the recommendation shows up in their "Sent" list
+		const keysByUser = await getDeviceKeysForUsers([
+			...receiverIds,
+			currentUser.id,
+		]);
+		const receiversWithoutKeys = receiverIds.filter(
+			(id) => !keysByUser.get(id)?.keys.length,
+		);
+		if (receiversWithoutKeys.length > 0) {
+			const names = receiversWithoutKeys
+				.map((id) => keysByUser.get(id)?.username || "A friend")
+				.join(", ");
+			const verb = receiversWithoutKeys.length === 1 ? "needs" : "need";
+			return {
+				success: false,
+				error: `${names} ${verb} to update WatchThis! before receiving new recommendations`,
+			};
+		}
+
+		const ownKeys = [
+			...(keysByUser.get(currentUser.id)?.keys ?? []),
+			await getOwnDeviceKey(currentUser.id),
+		];
+		registerDeviceKeyInBackground(currentUser.id);
+
+		const content: RecommendationContent = {
+			url: sanitizedUrl,
+			message: message?.trim() || undefined,
+		};
+
+		// Create a recommendation for each selected friend; only the encrypted
+		// payload reaches the server
+		const promises = receiverIds.map(async (receiverId) => {
+			const payload = await encryptRecommendation(
+				content,
+				[...keysByUser.get(receiverId)!.keys, ...ownKeys],
+				{ sender: currentUser.id, receiver: receiverId },
+			);
+			return pb.collection("link_recommendations").create({
 				sender: currentUser.id,
 				receiver: receiverId,
-				url: sanitizedUrl,
 				seen: false,
-				message: message?.trim() || undefined,
-			}),
-		);
+				payload,
+			});
+		});
 
 		await Promise.all(promises);
 
@@ -109,7 +209,7 @@ export async function getReceivedRecommendations(): Promise<{
 
 		return {
 			success: true,
-			recommendations: result.items,
+			recommendations: await decryptAll(result.items, currentUser.id),
 		};
 	} catch (error: any) {
 		return {
@@ -144,7 +244,7 @@ export async function getSentRecommendations(): Promise<{
 
 		return {
 			success: true,
-			recommendations: result.items,
+			recommendations: await decryptAll(result.items, currentUser.id),
 		};
 	} catch (error: any) {
 		return {
@@ -197,7 +297,8 @@ export async function findRecommendationsByVideoId(videoId: string): Promise<{
 				sort: "-created",
 			});
 
-		const matching = result.items.filter(
+		const decrypted = await decryptAll(result.items, currentUser.id);
+		const matching = decrypted.filter(
 			(rec) => extractVideoId(rec.url) === videoId,
 		);
 

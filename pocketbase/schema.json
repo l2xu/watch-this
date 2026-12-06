@@ -276,6 +276,16 @@
       },
       {
         "hidden": false,
+        "id": "json3784501261",
+        "maxSize": 5000,
+        "name": "public_keys",
+        "presentable": false,
+        "required": false,
+        "system": false,
+        "type": "json"
+      },
+      {
+        "hidden": false,
         "id": "autodate2990389176",
         "name": "created",
         "onCreate": true,
@@ -856,7 +866,7 @@
     "id": "pbc_2440885537",
     "listRule": "receiver = @request.auth.id || sender = @request.auth.id",
     "viewRule": "receiver = @request.auth.id || sender = @request.auth.id",
-    "createRule": "sender = @request.auth.id",
+    "createRule": "sender = @request.auth.id && @request.body.payload:isset = true && @request.body.url:isset = false && @request.body.message:isset = false",
     "updateRule": "receiver = @request.auth.id",
     "deleteRule": "sender = @request.auth.id || receiver = @request.auth.id",
     "name": "link_recommendations",
@@ -937,6 +947,16 @@
         "required": false,
         "system": false,
         "type": "text"
+      },
+      {
+        "hidden": false,
+        "id": "json2052834903",
+        "maxSize": 20000,
+        "name": "payload",
+        "presentable": false,
+        "required": false,
+        "system": false,
+        "type": "json"
       },
       {
         "hidden": false,

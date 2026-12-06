@@ -6,10 +6,40 @@ import {
 	checkAndInjectReactionBanner,
 	removeReactionBanner,
 } from "./video";
+import { initContextMenuSharing } from "./context-menu";
 
 // State tracking
 let isLoadingHomepage = false;
 let videoRetryTimer: ReturnType<typeof setTimeout> | null = null;
+
+// After an extension update the background injects a new copy of this script
+// into open YouTube tabs. The older copy is cut off from the extension: the
+// new copy removes its elements, and the older one stops (see main()).
+let isActive = true;
+const BUTTON_WRAPPER_ID = "watchthis-button-wrapper";
+const instanceId = Math.random().toString(36).slice(2);
+
+// Copies from before version 1.1 keep reacting to YouTube navigation and may
+// inject their own button, which can no longer reach the extension: drop it
+function removeOtherCopysButton() {
+	const wrapper = document.getElementById(BUTTON_WRAPPER_ID);
+	if (wrapper && wrapper.dataset.watchthisInstance !== instanceId) {
+		wrapper.remove();
+	}
+}
+
+function markOwnButton() {
+	const wrapper = document.getElementById(BUTTON_WRAPPER_ID);
+	if (wrapper) wrapper.dataset.watchthisInstance = instanceId;
+}
+
+// Remove everything an older copy of this script added to the page
+function removeOlderCopysElements() {
+	cleanupVideoPage();
+	cleanupHomepage();
+	document.getElementById("watchthis-button-styles")?.remove();
+	document.getElementById("watchthis-modal-overlay")?.remove();
+}
 
 // Stop video page mechanisms
 function cleanupVideoPage() {
@@ -49,7 +79,7 @@ async function handleHomepage() {
 		return new Promise((resolve) => {
 			const check = () => {
 				// Abort if no longer on homepage
-				if (!isYouTubeHomepage()) {
+				if (!isActive || !isYouTubeHomepage()) {
 					resolve(false);
 					return;
 				}
@@ -76,6 +106,7 @@ async function handleHomepage() {
 	// Double-check we're still on homepage and section doesn't exist
 	if (
 		gridReady &&
+		isActive &&
 		isYouTubeHomepage() &&
 		!document.getElementById("watchthis-section")
 	) {
@@ -95,8 +126,11 @@ function handleVideoPage() {
 
 	// Wait for YouTube to finish rendering, then inject if needed
 	videoRetryTimer = setTimeout(() => {
+		if (!isActive) return;
+
 		// Button already exists after YouTube finished - nothing to do
-		if (document.getElementById("watchthis-button-wrapper")) {
+		removeOtherCopysButton();
+		if (document.getElementById(BUTTON_WRAPPER_ID)) {
 			return;
 		}
 
@@ -105,12 +139,14 @@ function handleVideoPage() {
 
 		const tryInject = () => {
 			// Stop if no longer on video page
-			if (!isYouTubeVideoPage()) {
+			if (!isActive || !isYouTubeVideoPage()) {
 				return;
 			}
 
 			// Try to inject (returns true if successful or already exists)
+			removeOtherCopysButton();
 			if (injectRecommendButton()) {
+				markOwnButton();
 				// Button injected — also check for a reaction banner
 				checkAndInjectReactionBanner();
 				return; // Success, stop retrying
@@ -128,6 +164,8 @@ function handleVideoPage() {
 
 // Main handler for page state changes
 function handlePageState() {
+	if (!isActive) return;
+
 	if (isYouTubeHomepage()) {
 		cleanupVideoPage();
 		handleHomepage();
@@ -144,17 +182,30 @@ function handlePageState() {
 export default defineContentScript({
 	matches: ["*://*.youtube.com/*"],
 	runAt: "document_idle",
-	main() {
+	main(ctx) {
+		// Take over the page from an older copy of this script, if any
+		removeOlderCopysElements();
+
+		// WXT invalidates this context when a newer copy starts in the tab: stop
+		// here, the newer copy removes this one's elements
+		ctx.onInvalidated(() => {
+			isActive = false;
+			if (videoRetryTimer) clearTimeout(videoRetryTimer);
+		});
+
+		// Right-click → "Share with friends" (browser menu and player menu)
+		initContextMenuSharing(ctx);
+
 		// Handle initial page load
 		handlePageState();
 
-		// Listen for YouTube SPA navigation events
-		window.addEventListener("yt-navigate-finish", handlePageState);
+		// Listen for YouTube SPA navigation events (removed when invalidated)
+		ctx.addEventListener(window, "yt-navigate-finish", handlePageState);
 		// window.addEventListener("yt-page-data-updated", handlePageState);
 
 		// Browser back/forward
-		window.addEventListener("popstate", () => {
-			setTimeout(handlePageState, 50);
+		ctx.addEventListener(window, "popstate", () => {
+			ctx.setTimeout(handlePageState, 50);
 		});
 	},
 });
